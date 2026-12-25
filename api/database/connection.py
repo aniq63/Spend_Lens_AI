@@ -1,3 +1,4 @@
+
 import os
 from urllib.parse import quote, unquote
 
@@ -13,54 +14,53 @@ if not DATABASE_URL:
     raise ValueError("DATABASE_URL is missing from .env")
 
 
-def get_psycopg_url(url: str | None = None) -> str:
-    """Return a libpq-compatible URI without the SQLAlchemy driver suffix."""
-
-    normalized = normalize_database_url(url or DATABASE_URL)
-
-    if normalized.startswith("postgresql+psycopg://"):
-        return "postgresql://" + normalized[len("postgresql+psycopg://"):]
-
-    return normalized
-
-
 def normalize_database_url(url: str) -> str:
-    """Normalize the scheme and URL-encode PostgreSQL credentials."""
+    """Normalize PostgreSQL URL for SQLAlchemy + Psycopg 3."""
 
     url = url.strip()
 
-    if url.startswith("postgresql+psycopg://"):
+    if url.startswith("postgres://"):
         scheme, rest = url.split("://", 1)
+        scheme = "postgresql+psycopg"
+
     elif url.startswith("postgresql://"):
         scheme, rest = url.split("://", 1)
         scheme = "postgresql+psycopg"
-    elif url.startswith("postgres://"):
+
+    elif url.startswith("postgresql+psycopg://"):
         scheme, rest = url.split("://", 1)
-        scheme = "postgresql+psycopg"
+
     else:
         return url
 
     userinfo, separator, host_and_database = rest.rpartition("@")
+
     if not separator:
         return url
 
     username, colon, password = userinfo.partition(":")
+
     if not colon:
         return url
 
     return (
-        f"{scheme}://{quote(username, safe='')}:{quote(unquote(password), safe='')}"
+        f"{scheme}://{quote(unquote(username), safe='')}:"
+        f"{quote(unquote(password), safe='')}"
         f"@{host_and_database}"
     )
 
 
-# Create database engine
+# Database URL
+DATABASE_URL = normalize_database_url(DATABASE_URL)
+
+
+# SQLAlchemy engine
 engine = create_engine(
-    normalize_database_url(DATABASE_URL),
+    DATABASE_URL,
     pool_pre_ping=True,
     pool_size=5,
     max_overflow=5,
-    echo=False
+    echo=False,
 )
 
 
@@ -68,19 +68,16 @@ engine = create_engine(
 SessionLocal = sessionmaker(
     bind=engine,
     autoflush=False,
-    expire_on_commit=False
+    autocommit=False,
+    expire_on_commit=False,
 )
 
 
+# FastAPI database dependency
 def get_db():
-    """
-    Create and close a database session.
-    """
-
     db = SessionLocal()
 
     try:
         yield db
-
     finally:
         db.close()
