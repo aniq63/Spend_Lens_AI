@@ -9,4 +9,5 @@ python-dotenv
 pytest
 pathlib
 uvicorn
+httpx
 fastapi

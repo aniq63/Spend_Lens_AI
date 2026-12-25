@@ -1,6 +1,6 @@
 import sys
 
-from utilis.logging import logger
+from api.utilis.logging import logger
 
 
 def error_message_detail(error: Exception | str, error_detail: sys) -> str:
@@ -28,7 +28,7 @@ def error_message_detail(error: Exception | str, error_detail: sys) -> str:
         return fallback_msg
 
 
-class FraudShieldException(Exception):
+class MyException(Exception):
     def __init__(self, error_message: Exception | str, error_detail: sys):
         super().__init__(error_message)
         self.error_message = error_message_detail(error_message, error_detail)

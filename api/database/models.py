@@ -41,14 +41,17 @@ class Profile(Base):
     __tablename__ = "profiles"
 
     id: Mapped[UUID] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("auth.users.id", ondelete="CASCADE"),
-        primary_key=True
+        PGUUID(as_uuid=True), primary_key=True,
+        server_default=text("gen_random_uuid()")
     )
     full_name: Mapped[Optional[str]] = mapped_column(String(150))
     email: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
-    # Passwords are managed by Supabase Auth.
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     timezone: Mapped[str] = mapped_column(
         String(100), nullable=False, server_default=text("'UTC'")
+    )
+    preferred_currency_code: Mapped[str] = mapped_column(
+        String(3), nullable=False, server_default=text("'USD'")
     )
     created_at: Mapped[datetime] = created_at()
     updated_at: Mapped[datetime] = updated_at()
@@ -75,6 +78,32 @@ class Category(Base):
     is_system: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     created_at: Mapped[datetime] = created_at()
     updated_at: Mapped[datetime] = updated_at()
+
+
+class UserCategory(Base):
+    __tablename__ = "user_categories"
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "category_id", name="uq_user_categories"),
+        Index("ix_user_categories_user_id", "user_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    user_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("profiles.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    category_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("categories.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
 
 
 class Merchant(Base):
