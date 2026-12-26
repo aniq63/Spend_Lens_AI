@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from api.routes.auth import router as auth_router
 from api.routes.categories import router as categories_router
 from api.routes.currency_code import router as currency_router
+from api.routes import receipts
 
 from api.utilis.exception import MyException
 from api.utilis.logging import logger
@@ -123,6 +124,11 @@ app.include_router(
 app.include_router(
     currency_router,
     prefix=API_PREFIX,
+)
+
+app.include_router(
+    receipts.router,
+    prefix="/api/v1",
 )
 
 

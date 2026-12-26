@@ -159,6 +159,9 @@ class Receipt(Base):
     processing_state: Mapped[str] = mapped_column(
         String(30), nullable=False, server_default=text("'completed'")
     )
+    payment_method: Mapped[Optional[str]] = mapped_column(
+    String(100)
+    )
     reviewed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     notes: Mapped[Optional[str]] = mapped_column(Text)
     created_at: Mapped[datetime] = created_at()

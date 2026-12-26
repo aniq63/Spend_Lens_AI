@@ -11,3 +11,5 @@ pathlib
 uvicorn
 httpx
 fastapi
+groq
+python-multipart
