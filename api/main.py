@@ -6,13 +6,18 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from api.routes.auth import router as auth_router
-from api.routes.categories import router as categories_router
-from api.routes.currency_code import router as currency_router
-from api.routes import receipts
-
 from api.utilis.exception import MyException
 from api.utilis.logging import logger
+
+from api.routes import (
+    assistant,
+    auth,
+    categories,
+    currency_code,
+    notifications,
+    receipts,
+    reports,
+)
 
 
 # ---------------------------------------
@@ -111,25 +116,18 @@ async def handle_unexpected_exception(
 
 API_PREFIX = "/api/v1"
 
-app.include_router(
-    auth_router,
-    prefix=API_PREFIX,
-)
-
-app.include_router(
-    categories_router,
-    prefix=API_PREFIX,
-)
-
-app.include_router(
-    currency_router,
-    prefix=API_PREFIX,
-)
-
-app.include_router(
+routers = [
+    auth.router,
+    categories.router,
+    currency_code.router,
     receipts.router,
-    prefix="/api/v1",
-)
+    assistant.router,
+    notifications.router,
+    reports.router,
+]
+
+for router in routers:
+    app.include_router(router, prefix=API_PREFIX)
 
 
 # ---------------------------------------
