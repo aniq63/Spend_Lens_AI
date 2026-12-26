@@ -17,6 +17,9 @@ from api.routes import (
     notifications,
     receipts,
     reports,
+    analytics,
+    dashboard,
+    transactions
 )
 
 
@@ -121,6 +124,9 @@ routers = [
     categories.router,
     currency_code.router,
     receipts.router,
+    dashboard.router,
+    transactions.router,
+    analytics.router,
     assistant.router,
     notifications.router,
     reports.router,

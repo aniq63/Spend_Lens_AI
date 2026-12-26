@@ -72,7 +72,7 @@ class ReceiptService:
         merchant_name: str | None,
     ):
 
-        if not merchant_name:
+        if not merchant_name or not merchant_name.strip():
             return None
 
         normalized = normalize_name(merchant_name)
