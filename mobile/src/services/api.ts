@@ -29,6 +29,7 @@ export class ApiError extends Error {
 export interface ApiRequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
+  formData?: FormData;
   accessToken?: string;
   timeoutMs?: number;
 }
@@ -141,6 +142,7 @@ export async function apiRequest<T>(
   const {
     method = 'GET',
     body,
+    formData,
     accessToken,
     timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
   } = options;
@@ -152,7 +154,7 @@ export async function apiRequest<T>(
     Accept: 'application/json',
   };
 
-  if (body !== undefined) {
+  if (formData === undefined && body !== undefined) {
     headers['Content-Type'] = 'application/json';
   }
 
@@ -161,10 +163,17 @@ export async function apiRequest<T>(
   }
 
   try {
+    const requestBody =
+      formData !== undefined
+        ? formData
+        : body !== undefined
+          ? JSON.stringify(body)
+          : undefined;
+
     const response = await fetch(`${baseUrl}${path}`, {
       method,
       headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: requestBody,
       signal: controller.signal,
     });
 

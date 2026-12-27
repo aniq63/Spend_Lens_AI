@@ -18,6 +18,10 @@ export interface CurrencyPreferenceResponse {
   preferred_currency_code: string;
 }
 
+export interface CurrencyPreferenceValue {
+  preferred_currency_code: string;
+}
+
 export interface CategorySelectionResponse {
   message: string;
   selected_category_ids: string[];

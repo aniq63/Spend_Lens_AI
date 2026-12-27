@@ -244,7 +244,7 @@ export default function PreferencesScreen() {
         await Promise.all(tasks);
       }
 
-      router.replace('/dashboard');
+      router.replace('/home');
     } catch (error) {
       setError(getApiErrorMessage(error));
     } finally {
@@ -428,7 +428,7 @@ export default function PreferencesScreen() {
           <View style={styles.skipRow}>
             <Pressable
               accessibilityRole="link"
-              onPress={() => router.replace('/dashboard')}
+              onPress={() => router.replace('/home')}
               disabled={saving}
               hitSlop={8}
             >

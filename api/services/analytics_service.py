@@ -167,9 +167,14 @@ class AnalyticsService:
                 "amount": money(row.amount),
             }
 
-        # Item-level allocation for receipts without a receipt category
+        # Item-level allocation for receipts without a receipt category.
+        # Receipt totals include tax/discount, so item line totals are
+        # scaled proportionally to the receipt total to keep category
+        # amounts summing to total spending.
         item_rows = (
             db.query(
+                Receipt.id.label("receipt_id"),
+                Receipt.total.label("receipt_total"),
                 Category.id,
                 Category.name,
                 func.sum(ReceiptItem.line_total).label("amount"),
@@ -191,19 +196,48 @@ class AnalyticsService:
                 Receipt.processing_state == "completed",
                 Receipt.category_id.is_(None),
             )
-            .group_by(Category.id, Category.name)
+            .group_by(
+                Receipt.id,
+                Receipt.total,
+                Category.id,
+                Category.name,
+            )
             .all()
         )
 
-        for row in item_rows:
-            if row.id not in amounts:
-                amounts[row.id] = {
-                    "category_id": row.id,
-                    "category_name": row.name,
-                    "amount": ZERO,
-                }
+        rows_by_receipt = {}
 
-            amounts[row.id]["amount"] += money(row.amount)
+        for row in item_rows:
+            rows_by_receipt.setdefault(
+                row.receipt_id,
+                {
+                    "receipt_total": Decimal(str(row.receipt_total or 0)),
+                    "rows": [],
+                },
+            )["rows"].append(row)
+
+        for receipt_group in rows_by_receipt.values():
+            items_total = sum(
+                (money(row.amount) for row in receipt_group["rows"]),
+                ZERO,
+            )
+
+            if items_total <= 0:
+                ratio = Decimal("1")
+            else:
+                ratio = receipt_group["receipt_total"] / items_total
+
+            for row in receipt_group["rows"]:
+                if row.id not in amounts:
+                    amounts[row.id] = {
+                        "category_id": row.id,
+                        "category_name": row.name,
+                        "amount": ZERO,
+                    }
+
+                amounts[row.id]["amount"] += money(
+                    money(row.amount) * ratio
+                )
 
         return sorted(
             amounts.values(),

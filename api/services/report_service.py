@@ -106,13 +106,67 @@ class MonthlyReportService:
         end: date,
         currency_code: str,
     ) -> list:
+        """
+        Category allocation rules:
 
-        rows = (
+        1. If a receipt has a receipt-level category, allocate its full
+           receipt total to that category.
+        2. Otherwise allocate the receipt total across its categorized
+           items, proportionally to item line totals, so tax/discount are
+           included and category amounts sum to total spending.
+        """
+
+        amounts = {}
+
+        def add_amount(category_id, category_name, amount: Decimal):
+            key = str(category_id) if category_id else None
+
+            if key not in amounts:
+                amounts[key] = {
+                    "category_id": key,
+                    "category_name": category_name or "Uncategorized",
+                    "amount": Decimal("0.00"),
+                }
+
+            amounts[key]["amount"] += amount
+
+        receipt_rows = (
             db.query(
+                Category.id,
+                Category.name,
+                func.sum(Receipt.total).label("amount"),
+            )
+            .join(
+                Receipt,
+                Receipt.category_id == Category.id,
+            )
+            .filter(
+                Receipt.user_id == user_id,
+                Receipt.currency_code == currency_code,
+                Receipt.receipt_date >= start,
+                Receipt.receipt_date < end,
+                Receipt.processing_state == "completed",
+            )
+            .group_by(Category.id, Category.name)
+            .all()
+        )
+
+        for row in receipt_rows:
+            add_amount(
+                row.id,
+                row.name,
+                MonthlyReportService._money(row.amount),
+            )
+
+        item_rows = (
+            db.query(
+                Receipt.id.label("receipt_id"),
+                Receipt.total.label("receipt_total"),
                 ReceiptItem.category_id,
                 Category.name,
                 func.sum(ReceiptItem.line_total).label("amount"),
             )
+            .select_from(ReceiptItem)
             .join(
                 Receipt,
                 Receipt.id == ReceiptItem.receipt_id,
@@ -127,23 +181,63 @@ class MonthlyReportService:
                 Receipt.receipt_date >= start,
                 Receipt.receipt_date < end,
                 Receipt.currency_code == currency_code,
+                Receipt.processing_state == "completed",
+                Receipt.category_id.is_(None),
             )
             .group_by(
+                Receipt.id,
+                Receipt.total,
                 ReceiptItem.category_id,
                 Category.name,
             )
-            .order_by(func.sum(ReceiptItem.line_total).desc())
             .all()
         )
 
-        return [
-            {
-                "category_id": str(row.category_id) if row.category_id else None,
-                "category_name": row.name or "Uncategorized",
-                "amount": MonthlyReportService._money(row.amount),
-            }
-            for row in rows
-        ]
+        rows_by_receipt = {}
+
+        for row in item_rows:
+            rows_by_receipt.setdefault(
+                row.receipt_id,
+                {
+                    "receipt_total": MonthlyReportService._money(
+                        row.receipt_total
+                    ),
+                    "rows": [],
+                },
+            )["rows"].append(row)
+
+        for receipt_group in rows_by_receipt.values():
+            items_total = sum(
+                (
+                    MonthlyReportService._money(row.amount)
+                    for row in receipt_group["rows"]
+                ),
+                Decimal("0.00"),
+            )
+
+            ratio = (
+                receipt_group["receipt_total"] / items_total
+                if items_total > 0
+                else Decimal("0")
+            )
+
+            for row in receipt_group["rows"]:
+                allocated = MonthlyReportService._money(
+                    MonthlyReportService._money(row.amount) * ratio
+                )
+                add_amount(row.category_id, row.name, allocated)
+
+        return sorted(
+            (
+                {
+                    **entry,
+                    "amount": MonthlyReportService._money(entry["amount"]),
+                }
+                for entry in amounts.values()
+            ),
+            key=lambda entry: entry["amount"],
+            reverse=True,
+        )
 
     @staticmethod
     def _generate_ai_summary(
@@ -161,11 +255,17 @@ class MonthlyReportService:
 
         try:
             client = Groq(api_key=api_key)
+            period = metrics.get("period") or {}
+            period_label = (
+                f"{period.get('month_name', '')} {period.get('year', '')}"
+            ).strip()
 
             prompt = f"""
 You are SpendLens AI, a personal finance report writer.
 
 Write a clear and helpful monthly spending summary.
+
+REPORT PERIOD: {period_label}
 
 Use ONLY the financial metrics provided below.
 
@@ -176,6 +276,7 @@ CALCULATED HIGHLIGHTS:
 {json.dumps(highlights, default=str, ensure_ascii=False)}
 
 RULES:
+- Always refer to the report period exactly as stated above. Never invent or mention a different month or year.
 - Do not calculate or modify any financial numbers.
 - Do not add numbers that are not present in the input.
 - Never combine different currencies.
@@ -346,6 +447,11 @@ RULES:
             })
 
         metrics = {
+            "period": {
+                "year": year,
+                "month": month,
+                "month_name": calendar.month_name[month],
+            },
             "currency": currency,
             "total_spending": float(total),
             "previous_month_spending": float(previous_total),
@@ -465,6 +571,148 @@ RULES:
         return report
 
     @staticmethod
+    def _as_utc(value: datetime) -> datetime:
+        if value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc)
+
+    @staticmethod
+    def _latest_activity(
+        db: Session,
+        user_id: UUID,
+        start: date,
+        end: date,
+    ) -> datetime | None:
+
+        receipt_times = (
+            db.query(
+                func.max(Receipt.updated_at),
+                func.max(Receipt.created_at),
+            )
+            .filter(
+                Receipt.user_id == user_id,
+                Receipt.receipt_date >= start,
+                Receipt.receipt_date < end,
+            )
+            .first()
+        )
+
+        item_times = (
+            db.query(
+                func.max(ReceiptItem.updated_at),
+                func.max(ReceiptItem.created_at),
+            )
+            .select_from(ReceiptItem)
+            .join(
+                Receipt,
+                Receipt.id == ReceiptItem.receipt_id,
+            )
+            .filter(
+                Receipt.user_id == user_id,
+                ReceiptItem.user_id == user_id,
+                Receipt.receipt_date >= start,
+                Receipt.receipt_date < end,
+            )
+            .first()
+        )
+
+        candidates = [
+            value
+            for pair in (receipt_times, item_times)
+            if pair
+            for value in pair
+            if value is not None
+        ]
+
+        return max(candidates) if candidates else None
+
+    @staticmethod
+    def _is_report_stale(
+        db: Session,
+        report: MonthlyReport,
+        user_id: UUID,
+        year: int,
+        month: int,
+    ) -> bool:
+
+        if report.status != "completed" or report.generated_at is None:
+            return True
+
+        currency = MonthlyReportService._get_preferred_currency(
+            db,
+            user_id,
+        )
+        metrics = report.metrics or {}
+        period = metrics.get("period") or {}
+
+        if metrics.get("currency") != currency:
+            return True
+
+        if period.get("year") != year or period.get("month") != month:
+            return True
+
+        start, end = MonthlyReportService._month_dates(year, month)
+
+        current = MonthlyReportService._spending_by_currency(
+            db,
+            user_id,
+            start,
+            end,
+        ).get(
+            currency,
+            {"total": Decimal("0.00"), "receipt_count": 0},
+        )
+
+        if (
+            MonthlyReportService._money(current["total"])
+            != MonthlyReportService._money(report.total_spending)
+            or current["receipt_count"] != report.transaction_count
+        ):
+            return True
+
+        previous_start = (
+            date(year - 1, 12, 1)
+            if month == 1
+            else date(year, month - 1, 1)
+        )
+        previous_end = start
+
+        previous = MonthlyReportService._spending_by_currency(
+            db,
+            user_id,
+            previous_start,
+            previous_end,
+        ).get(
+            currency,
+            {"total": Decimal("0.00"), "receipt_count": 0},
+        )
+
+        if (
+            MonthlyReportService._money(previous["total"])
+            != MonthlyReportService._money(
+                report.previous_month_spending
+            )
+            or previous["receipt_count"]
+            != metrics.get("previous_month_receipt_count", 0)
+        ):
+            return True
+
+        latest = MonthlyReportService._latest_activity(
+            db,
+            user_id,
+            start,
+            end,
+        )
+
+        if latest is not None and (
+            MonthlyReportService._as_utc(latest)
+            > MonthlyReportService._as_utc(report.generated_at)
+        ):
+            return True
+
+        return False
+
+    @staticmethod
     def get_report(
         db: Session,
         user_id: UUID,
@@ -472,7 +720,7 @@ RULES:
         month: int,
     ):
 
-        return (
+        report = (
             db.query(MonthlyReport)
             .filter(
                 MonthlyReport.user_id == user_id,
@@ -481,6 +729,47 @@ RULES:
             )
             .first()
         )
+
+        if report is None:
+            return None
+
+        try:
+            if MonthlyReportService._is_report_stale(
+                db,
+                report,
+                user_id,
+                year,
+                month,
+            ):
+                logger.info(
+                    "Monthly report %s-%s is stale for user %s; regenerating",
+                    year,
+                    month,
+                    user_id,
+                )
+                return MonthlyReportService.generate_report(
+                    db,
+                    user_id,
+                    year,
+                    month,
+                )
+        except Exception:
+            db.rollback()
+            logger.exception(
+                "Failed to refresh stale monthly report for user %s",
+                user_id,
+            )
+            return (
+                db.query(MonthlyReport)
+                .filter(
+                    MonthlyReport.user_id == user_id,
+                    MonthlyReport.year == year,
+                    MonthlyReport.month == month,
+                )
+                .first()
+            )
+
+        return report
 
     @staticmethod
     def get_reports(

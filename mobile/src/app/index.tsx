@@ -59,7 +59,7 @@ export default function Index() {
 
     navigatingRef.current = true;
 
-    const target = status === 'authenticated' ? '/dashboard' : '/onboarding';
+    const target = status === 'authenticated' ? '/home' : '/onboarding';
 
     Animated.timing(screenOpacity, {
       toValue: 0,

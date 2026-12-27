@@ -127,8 +127,8 @@ class DashboardService:
             previous_total,
         )
 
-        # Category spending from receipt-level categories.
-        # Itemized category aggregation is handled separately.
+        # Category spending: use the receipt-level category when present,
+        # otherwise fall back to the receipt's item-level categories.
         category_rows = (
             db.query(
                 Category.id,
@@ -147,15 +147,101 @@ class DashboardService:
                 Receipt.processing_state == "completed",
             )
             .group_by(Category.id, Category.name)
-            .order_by(func.sum(Receipt.total).desc())
             .all()
         )
 
-        categories = []
+        category_amounts = {}
 
         for row in category_rows:
+            category_amounts[str(row.id)] = {
+                "category_id": str(row.id),
+                "category_name": row.name,
+                "amount": Decimal(str(row.amount or 0)),
+            }
 
-            amount = Decimal(str(row.amount or 0))
+        item_category_rows = (
+            db.query(
+                Receipt.id.label("receipt_id"),
+                Receipt.total.label("receipt_total"),
+                Category.id,
+                Category.name,
+                func.sum(ReceiptItem.line_total).label("amount"),
+            )
+            .join(
+                ReceiptItem,
+                ReceiptItem.category_id == Category.id,
+            )
+            .join(
+                Receipt,
+                Receipt.id == ReceiptItem.receipt_id,
+            )
+            .filter(
+                Receipt.user_id == user_id,
+                ReceiptItem.user_id == user_id,
+                Receipt.currency_code == currency,
+                Receipt.receipt_date >= current_start,
+                Receipt.receipt_date < current_end,
+                Receipt.processing_state == "completed",
+                Receipt.category_id.is_(None),
+            )
+            .group_by(
+                Receipt.id,
+                Receipt.total,
+                Category.id,
+                Category.name,
+            )
+            .all()
+        )
+
+        item_rows_by_receipt = {}
+
+        for row in item_category_rows:
+            item_rows_by_receipt.setdefault(
+                row.receipt_id,
+                {
+                    "receipt_total": Decimal(str(row.receipt_total or 0)),
+                    "rows": [],
+                },
+            )["rows"].append(row)
+
+        for receipt_group in item_rows_by_receipt.values():
+            items_total = sum(
+                (Decimal(str(row.amount or 0)) for row in receipt_group["rows"]),
+                Decimal("0"),
+            )
+
+            if items_total <= 0:
+                allocated = [
+                    (row, Decimal(str(row.amount or 0)))
+                    for row in receipt_group["rows"]
+                ]
+            else:
+                ratio = receipt_group["receipt_total"] / items_total
+                allocated = [
+                    (row, Decimal(str(row.amount or 0)) * ratio)
+                    for row in receipt_group["rows"]
+                ]
+
+            for row, amount in allocated:
+                key = str(row.id)
+
+                if key in category_amounts:
+                    category_amounts[key]["amount"] += amount
+                else:
+                    category_amounts[key] = {
+                        "category_id": key,
+                        "category_name": row.name,
+                        "amount": amount,
+                    }
+
+        categories = []
+
+        for entry in sorted(
+            category_amounts.values(),
+            key=lambda item: item["amount"],
+            reverse=True,
+        ):
+            amount = entry["amount"]
 
             percentage_of_total = (
                 float(amount / current_total * 100)
@@ -164,8 +250,8 @@ class DashboardService:
             )
 
             categories.append({
-                "category_id": str(row.id),
-                "category_name": row.name,
+                "category_id": entry["category_id"],
+                "category_name": entry["category_name"],
                 "amount": float(amount),
                 "percentage": round(
                     percentage_of_total,

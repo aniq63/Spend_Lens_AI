@@ -13,3 +13,4 @@ httpx
 fastapi
 groq
 python-multipart
+pillow

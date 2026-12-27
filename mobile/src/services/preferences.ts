@@ -1,9 +1,11 @@
 import type { ApiRequestOptions } from '@/services/api';
+import { invalidatePreferenceCaches } from '@/services/cacheKeys';
 import type {
   Category,
   CategorySelectionResponse,
   Currency,
   CurrencyPreferenceResponse,
+  CurrencyPreferenceValue,
 } from '@/types/preferences';
 
 export type AuthedRequest = <T>(
@@ -18,27 +20,43 @@ export const preferencesApi = {
     return request<Currency[]>(`${PREFIX}/currency/`);
   },
 
+  getCurrencyPreference(
+    request: AuthedRequest
+  ): Promise<CurrencyPreferenceValue> {
+    return request<CurrencyPreferenceValue>(`${PREFIX}/currency/preference`);
+  },
+
   getCategories(request: AuthedRequest): Promise<Category[]> {
     return request<Category[]>(`${PREFIX}/categories/`);
   },
 
-  updateCurrency(
+  async updateCurrency(
     request: AuthedRequest,
     currencyCode: string
   ): Promise<CurrencyPreferenceResponse> {
-    return request<CurrencyPreferenceResponse>(`${PREFIX}/currency/preference`, {
-      method: 'PUT',
-      body: { currency_code: currencyCode },
-    });
+    const response = await request<CurrencyPreferenceResponse>(
+      `${PREFIX}/currency/preference`,
+      {
+        method: 'PUT',
+        body: { currency_code: currencyCode },
+      }
+    );
+    invalidatePreferenceCaches();
+    return response;
   },
 
-  saveCategorySelection(
+  async saveCategorySelection(
     request: AuthedRequest,
     categoryIds: string[]
   ): Promise<CategorySelectionResponse> {
-    return request<CategorySelectionResponse>(`${PREFIX}/categories/selection`, {
-      method: 'PUT',
-      body: { category_ids: categoryIds },
-    });
+    const response = await request<CategorySelectionResponse>(
+      `${PREFIX}/categories/selection`,
+      {
+        method: 'PUT',
+        body: { category_ids: categoryIds },
+      }
+    );
+    invalidatePreferenceCaches();
+    return response;
   },
 };
