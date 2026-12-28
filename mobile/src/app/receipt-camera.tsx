@@ -5,9 +5,9 @@ import {
   Linking,
   Pressable,
   StyleSheet,
-  Text,
   View,
 } from 'react-native';
+import { Text } from '@/components/AppText';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
@@ -46,18 +46,30 @@ export default function ReceiptCameraScreen() {
   const [flashOn, setFlashOn] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [permissionDenied, setPermissionDenied] = useState(false);
   const promptedRef = useRef(false);
+  const deniedAlertShownRef = useRef(false);
+
+  const permissionBlocked =
+    permissionDenied ||
+    (permission !== null && !permission.granted && !permission.canAskAgain);
 
   useEffect(() => {
     if (
-      permission &&
-      !permission.granted &&
-      permission.canAskAgain &&
-      !promptedRef.current
+      !permission ||
+      permission.granted ||
+      !permission.canAskAgain ||
+      promptedRef.current
     ) {
-      promptedRef.current = true;
-      void requestPermission();
+      return;
     }
+
+    promptedRef.current = true;
+    void requestPermission().then((result) => {
+      if (!result.granted) {
+        setPermissionDenied(true);
+      }
+    });
   }, [permission, requestPermission]);
 
   const handleClose = useCallback(() => {
@@ -178,6 +190,56 @@ export default function ReceiptCameraScreen() {
     }
   }, [authenticated, busy, scanImage]);
 
+  useEffect(() => {
+    if (!permissionBlocked || deniedAlertShownRef.current) {
+      return;
+    }
+
+    deniedAlertShownRef.current = true;
+
+    if (permission?.canAskAgain) {
+      Alert.alert(
+        'Camera access needed',
+        'Allow camera access to photograph receipts, or choose a receipt photo from your gallery.',
+        [
+          { text: 'Not now', style: 'cancel' },
+          {
+            text: 'Gallery',
+            onPress: () => {
+              void handleGallery();
+            },
+          },
+          {
+            text: 'Allow',
+            onPress: () => {
+              deniedAlertShownRef.current = false;
+              void requestPermission().then((result) => {
+                if (!result.granted) {
+                  setPermissionDenied(true);
+                }
+              });
+            },
+          },
+        ]
+      );
+      return;
+    }
+
+    Alert.alert(
+      'Camera access is off',
+      'Enable camera access in Android Settings to scan receipts.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Open Settings',
+          onPress: () => {
+            void Linking.openSettings();
+          },
+        },
+      ]
+    );
+  }, [handleGallery, permission, permissionBlocked, requestPermission]);
+
   const header = (
     <View
       style={[
@@ -233,75 +295,97 @@ export default function ReceiptCameraScreen() {
         {header}
 
         <View style={styles.permissionBody}>
-          <View style={styles.permissionIcon}>
-            <Ionicons name="camera-outline" size={34} color={colors.warmGold} />
-          </View>
-          <Text style={styles.permissionTitle}>Camera access needed</Text>
-          <Text style={styles.permissionText}>
-            SpendLens AI uses your camera only to photograph receipts for
-            scanning. Receipt images are sent to the backend for extraction
-            and are not stored on your device by the app.
-          </Text>
+          {permissionBlocked ? (
+            <>
+              <View style={styles.permissionIcon}>
+                <Ionicons
+                  name="camera-outline"
+                  size={34}
+                  color={colors.warmGold}
+                />
+              </View>
+              <Text style={styles.permissionTitle}>Camera access needed</Text>
+              <Text style={styles.permissionText}>
+                Allow camera access to photograph receipts, or choose a receipt
+                photo from your gallery.
+              </Text>
 
-          {error ? (
-            <View style={styles.permissionBanner}>
-              <ErrorBanner variant="error" message={error} />
-            </View>
-          ) : null}
+              {error ? (
+                <View style={styles.permissionBanner}>
+                  <ErrorBanner variant="error" message={error} />
+                </View>
+              ) : null}
 
-          {permission.canAskAgain ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                void requestPermission();
-              }}
-              style={({ pressed }) => [
-                styles.goldButton,
-                pressed && styles.pressed,
-              ]}
-            >
-              <Ionicons
-                name="camera"
-                size={18}
-                color={colors.textPrimary}
-              />
-              <Text style={styles.goldButtonLabel}>Allow Camera</Text>
-            </Pressable>
+              {permission.canAskAgain ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    void requestPermission().then((result) => {
+                      if (!result.granted) {
+                        setPermissionDenied(true);
+                      }
+                    });
+                  }}
+                  style={({ pressed }) => [
+                    styles.goldButton,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Ionicons
+                    name="camera"
+                    size={18}
+                    color={colors.textPrimary}
+                  />
+                  <Text style={styles.goldButtonLabel}>Allow Camera</Text>
+                </Pressable>
+              ) : (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    void Linking.openSettings();
+                  }}
+                  style={({ pressed }) => [
+                    styles.goldButton,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Ionicons
+                    name="settings-outline"
+                    size={18}
+                    color={colors.textPrimary}
+                  />
+                  <Text style={styles.goldButtonLabel}>Open Settings</Text>
+                </Pressable>
+              )}
+
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  void handleGallery();
+                }}
+                style={({ pressed }) => [
+                  styles.outlineButton,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Ionicons
+                  name="images-outline"
+                  size={18}
+                  color={colors.white}
+                />
+                <Text style={styles.outlineButtonLabel}>
+                  Choose from Gallery
+                </Text>
+              </Pressable>
+            </>
           ) : (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                void Linking.openSettings();
-              }}
-              style={({ pressed }) => [
-                styles.goldButton,
-                pressed && styles.pressed,
-              ]}
-            >
-              <Ionicons
-                name="settings-outline"
-                size={18}
-                color={colors.textPrimary}
-              />
-              <Text style={styles.goldButtonLabel}>Open Settings</Text>
-            </Pressable>
+            <>
+              <ActivityIndicator color={colors.warmGold} />
+              <Text style={styles.permissionText}>
+                Requesting camera permission…
+              </Text>
+            </>
           )}
-
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => {
-              void handleGallery();
-            }}
-            style={({ pressed }) => [
-              styles.outlineButton,
-              pressed && styles.pressed,
-            ]}
-          >
-            <Ionicons name="images-outline" size={18} color={colors.white} />
-            <Text style={styles.outlineButtonLabel}>
-              Choose from Gallery
-            </Text>
-          </Pressable>
         </View>
       </View>
     );

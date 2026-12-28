@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
 import {
   StyleSheet,
-  Text,
-  TextInput,
   View,
   type TextInputInstance,
   type TextInputProps,
 } from 'react-native';
+import { Text } from '@/components/AppText';
+import { TextInput } from '@/components/AppTextInput';
 import { Ionicons } from '@expo/vector-icons';
 
 import { colors, fonts, radius } from '@/constants/theme';

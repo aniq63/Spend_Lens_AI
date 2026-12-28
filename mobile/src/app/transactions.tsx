@@ -7,11 +7,12 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Text } from '@/components/AppText';
+import { TextInput } from '@/components/AppTextInput';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 
@@ -37,6 +38,7 @@ import type {
   TransactionListItem,
   TransactionSort,
 } from '@/types/transaction';
+import { useAppFontScale } from '@/utils/accessibility';
 import { getCategoryIcon, getMerchantIcon } from '@/utils/categories';
 import {
   daysAgoIso,
@@ -194,6 +196,9 @@ function buildAmountLabel(min?: number, max?: number): string {
 
 export default function TransactionsScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const fontScale = useAppFontScale();
   const status = useAuthGuard();
   const { authedRequest } = useAuth();
   const authenticated = status === 'authenticated';
@@ -1020,17 +1025,33 @@ export default function TransactionsScreen() {
             style={styles.backdrop}
             onPress={() => setAmountVisible(false)}
           />
-          <View style={styles.amountSheet}>
+          <View
+            style={[
+              styles.amountSheet,
+              {
+                maxHeight: Math.round(height * 0.9),
+                paddingBottom:
+                  Math.max(insets.bottom, 24) +
+                  Math.round((fontScale - 1) * 24),
+              },
+            ]}
+          >
             <View style={styles.amountHandle} />
+            <ScrollView
+              bounces={false}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.amountSheetContent}
+            >
             <View style={styles.amountHeader}>
               <Text style={styles.amountTitle}>Filter by amount</Text>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Close amount filter"
                 onPress={() => setAmountVisible(false)}
-                hitSlop={8}
+                hitSlop={12}
               >
-                <Ionicons name="close" size={22} color={colors.deepNavy} />
+                <Ionicons name="close" size={26} color={colors.deepNavy} />
               </Pressable>
             </View>
 
@@ -1093,6 +1114,7 @@ export default function TransactionsScreen() {
                 <Text style={styles.amountApplyLabel}>Apply</Text>
               </Pressable>
             </View>
+            </ScrollView>
           </View>
         </View>
       </Modal>
@@ -1323,16 +1345,20 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: radius.xl,
     borderTopRightRadius: radius.xl,
     paddingHorizontal: 20,
-    paddingTop: 10,
-    paddingBottom: 28,
-    gap: 14,
+    paddingTop: 12,
+  },
+  amountSheetContent: {
+    paddingTop: 2,
+    paddingBottom: 4,
+    gap: 16,
   },
   amountHandle: {
-    width: 40,
+    width: 44,
     height: 4,
     borderRadius: 2,
     backgroundColor: colors.outline,
     alignSelf: 'center',
+    marginBottom: 12,
   },
   amountHeader: {
     flexDirection: 'row',
@@ -1341,8 +1367,8 @@ const styles = StyleSheet.create({
   },
   amountTitle: {
     fontFamily: fonts.heading,
-    fontSize: 18,
-    lineHeight: 24,
+    fontSize: 20,
+    lineHeight: 26,
     color: colors.deepNavy,
   },
   amountInputs: {
@@ -1351,31 +1377,32 @@ const styles = StyleSheet.create({
   },
   amountField: {
     flex: 1,
-    gap: 6,
+    gap: 8,
   },
   amountFieldLabel: {
     fontFamily: fonts.bodySemiBold,
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: 13,
+    lineHeight: 18,
     letterSpacing: 0.2,
     color: colors.textSecondary,
   },
   amountInput: {
+    minHeight: 50,
     borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.outline,
     backgroundColor: colors.softBlueGrey,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
     fontFamily: fonts.body,
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 16,
+    lineHeight: 22,
     color: colors.textPrimary,
   },
   amountError: {
     fontFamily: fonts.bodyMedium,
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: 13,
+    lineHeight: 18,
     color: colors.error,
   },
   amountActions: {
@@ -1385,7 +1412,7 @@ const styles = StyleSheet.create({
   },
   amountClearButton: {
     flex: 1,
-    minHeight: 46,
+    minHeight: 52,
     borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.deepNavy,
@@ -1400,7 +1427,7 @@ const styles = StyleSheet.create({
   },
   amountApplyButton: {
     flex: 1,
-    minHeight: 46,
+    minHeight: 52,
     borderRadius: radius.md,
     backgroundColor: colors.deepNavy,
     alignItems: 'center',

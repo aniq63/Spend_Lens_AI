@@ -4,10 +4,12 @@ import { useRouter } from 'expo-router';
 
 import { colors, fonts } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
+import { useAppFontScale } from '@/utils/accessibility';
 
 export default function Index() {
   const router = useRouter();
   const { status } = useAuth();
+  const fontScale = useAppFontScale();
 
   const [introComplete, setIntroComplete] = useState(false);
   const [logoOpacity] = useState(() => new Animated.Value(0));
@@ -89,7 +91,17 @@ export default function Index() {
         />
       </Animated.View>
 
-      <Animated.Text style={[styles.brand, { opacity: brandOpacity }]}>
+      <Animated.Text
+        allowFontScaling={false}
+        style={[
+          styles.brand,
+          {
+            opacity: brandOpacity,
+            fontSize: Math.round(26 * fontScale),
+            lineHeight: Math.round(34 * fontScale),
+          },
+        ]}
+      >
         SpendLens AI
       </Animated.Text>
     </Animated.View>

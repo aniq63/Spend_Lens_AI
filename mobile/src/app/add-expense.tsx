@@ -3,10 +3,12 @@ import {
   ActivityIndicator,
   Alert,
   Pressable,
+  ScrollView,
   StyleSheet,
-  Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
+import { Text } from '@/components/AppText';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -26,12 +28,15 @@ import {
   createDraftFromScan,
   createManualDraft,
 } from '@/utils/receipt';
+import { useAppFontScale } from '@/utils/accessibility';
 
 const MAX_RECEIPT_BYTES = 10 * 1024 * 1024;
 
 export default function AddExpenseScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const fontScale = useAppFontScale();
   const status = useAuthGuard();
   const authenticated = status === 'authenticated';
   const { authedRequest } = useAuth();
@@ -149,32 +154,46 @@ export default function AddExpenseScreen() {
         accessibilityViewIsModal
         style={[
           styles.sheet,
-          { paddingBottom: Math.max(insets.bottom, 16) + 12 },
+          { maxHeight: Math.round(height * 0.92) },
         ]}
       >
         <View style={styles.handle} />
 
-        <View style={styles.header}>
-          <View style={styles.headerText}>
-            <Text style={styles.title}>Add Expense</Text>
-            <Text style={styles.subtitle}>
-              Scan a receipt or enter details manually
-            </Text>
+        <ScrollView
+          bounces={false}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={[
+            styles.sheetContent,
+            {
+              paddingBottom:
+                Math.max(insets.bottom, 16) +
+                12 +
+                Math.round((fontScale - 1) * 20),
+            },
+          ]}
+        >
+          <View style={styles.header}>
+            <View style={styles.headerText}>
+              <Text style={styles.title}>Add Expense</Text>
+              <Text style={styles.subtitle}>
+                Scan a receipt or enter details manually
+              </Text>
+            </View>
+            <IconButton
+              icon="close"
+              onPress={handleClose}
+              accessibilityLabel="Close Add Expense"
+              size={40}
+              iconSize={22}
+              backgroundColor={colors.softBlueGrey}
+              disabled={scanning}
+            />
           </View>
-          <IconButton
-            icon="close"
-            onPress={handleClose}
-            accessibilityLabel="Close Add Expense"
-            size={36}
-            iconSize={20}
-            backgroundColor={colors.softBlueGrey}
-            disabled={scanning}
-          />
-        </View>
 
-        {error ? <ErrorBanner variant="error" message={error} /> : null}
+          {error ? <ErrorBanner variant="error" message={error} /> : null}
 
-        {scanning ? (
+          {scanning ? (
           <View style={styles.scanningCard}>
             <ActivityIndicator color={colors.deepNavy} />
             <Text style={styles.scanningTitle}>Scanning receipt…</Text>
@@ -291,6 +310,7 @@ export default function AddExpenseScreen() {
 
           </View>
         )}
+        </ScrollView>
       </View>
     </View>
   );
@@ -311,14 +331,17 @@ const styles = StyleSheet.create({
     borderTopRightRadius: radius.xl,
     paddingHorizontal: 20,
     paddingTop: 12,
+  },
+  sheetContent: {
     gap: 16,
   },
   handle: {
-    width: 40,
+    width: 44,
     height: 4,
     borderRadius: 2,
     backgroundColor: colors.outline,
     alignSelf: 'center',
+    marginBottom: 10,
   },
   header: {
     flexDirection: 'row',
@@ -352,7 +375,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
-    padding: 16,
+    minHeight: 72,
+    paddingVertical: 18,
+    paddingHorizontal: 16,
     borderRadius: radius.lg,
   },
   optionPrimary: {

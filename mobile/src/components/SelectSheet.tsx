@@ -4,14 +4,16 @@ import {
   Modal,
   Pressable,
   StyleSheet,
-  Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, fonts, radius } from '@/constants/theme';
+import { Text } from '@/components/AppText';
 import { IconButton } from '@/components/IconButton';
+import { useAppFontScale } from '@/utils/accessibility';
 
 export interface SelectOption {
   label: string;
@@ -44,6 +46,8 @@ export function SelectSheet({
   emptyMessage = 'No options available.',
 }: SelectSheetProps) {
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const fontScale = useAppFontScale();
 
   const handleSelect = (value: string) => {
     onSelect(value);
@@ -65,7 +69,16 @@ export function SelectSheet({
           onPress={onClose}
         />
 
-        <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+        <View
+          style={[
+            styles.sheet,
+            {
+              maxHeight: Math.round(height * 0.9),
+              paddingBottom:
+                Math.max(insets.bottom, 16) + Math.round((fontScale - 1) * 24),
+            },
+          ]}
+        >
           <View style={styles.handle} />
 
           <View style={styles.header}>
@@ -97,6 +110,8 @@ export function SelectSheet({
           <FlatList
             data={options}
             keyExtractor={(item) => item.value}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.listContent}
             ListEmptyComponent={
               <Text style={styles.emptyText}>{emptyMessage}</Text>
@@ -167,43 +182,43 @@ const styles = StyleSheet.create({
     backgroundColor: colors.overlay,
   },
   sheet: {
-    maxHeight: '78%',
     backgroundColor: colors.white,
     borderTopLeftRadius: radius.xl,
     borderTopRightRadius: radius.xl,
     paddingHorizontal: 20,
-    paddingTop: 10,
+    paddingTop: 12,
   },
   handle: {
-    width: 40,
+    width: 44,
     height: 4,
     borderRadius: 2,
     backgroundColor: colors.outline,
     alignSelf: 'center',
-    marginBottom: 8,
+    marginBottom: 10,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingBottom: 8,
+    paddingBottom: 10,
   },
   title: {
     fontFamily: fonts.heading,
-    fontSize: 18,
-    lineHeight: 24,
+    fontSize: 20,
+    lineHeight: 26,
     color: colors.deepNavy,
   },
   listContent: {
-    paddingBottom: 8,
-    gap: 6,
+    paddingBottom: 12,
+    gap: 8,
   },
   option: {
     flexDirection: 'row',
     alignItems: 'center',
+    minHeight: 56,
     gap: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 12,
+    paddingVertical: 14,
+    paddingHorizontal: 14,
     borderRadius: radius.md,
     backgroundColor: colors.softBlueGrey,
   },

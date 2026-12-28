@@ -4,10 +4,10 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
-  Text,
   View,
   useWindowDimensions,
 } from 'react-native';
+import { Text } from '@/components/AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -46,12 +46,13 @@ import {
   getPreviousMonth,
   toNumber,
 } from '@/utils/format';
+import { useAppFontScale } from '@/utils/accessibility';
 import type { MonthlyTrendItem } from '@/types/analytics';
 
-const DONUT_SIZE = 128;
+const DONUT_SIZE = 144;
 const DONUT_VIEW = 100;
 const DONUT_RADIUS = 38;
-const DONUT_STROKE = 14;
+const DONUT_STROKE = 12;
 const DONUT_CIRCUMFERENCE = 2 * Math.PI * DONUT_RADIUS;
 
 export default function InsightsScreen() {
@@ -60,6 +61,7 @@ export default function InsightsScreen() {
   const { authedRequest } = useAuth();
   const authenticated = status === 'authenticated';
   const { width } = useWindowDimensions();
+  const fontScale = useAppFontScale();
 
   const [selected, setSelected] = useState(() => getCurrentPeriod());
   const [pullRefreshing, setPullRefreshing] = useState(false);
@@ -359,6 +361,7 @@ export default function InsightsScreen() {
                           fill="none"
                           stroke={colors.surfaceContainerHigh}
                           strokeWidth={DONUT_STROKE}
+                          strokeLinecap="round"
                         />
                         {donutSegments.map((segment) => (
                           <Circle
@@ -371,6 +374,7 @@ export default function InsightsScreen() {
                             strokeWidth={DONUT_STROKE}
                             strokeDasharray={segment.dashArray}
                             strokeDashoffset={segment.dashOffset}
+                            strokeLinecap="round"
                           />
                         ))}
                       </G>
@@ -480,7 +484,7 @@ export default function InsightsScreen() {
                       key={`label-${point.label}-${index}`}
                       x={point.x}
                       y={106}
-                      fontSize={10}
+                      fontSize={10 * fontScale}
                       fontFamily={fonts.body}
                       fontWeight={point.last ? '700' : '400'}
                       fill={point.last ? colors.deepNavy : colors.textSecondary}
@@ -713,18 +717,26 @@ const styles = StyleSheet.create({
   donutWrap: {
     width: DONUT_SIZE,
     height: DONUT_SIZE,
+    aspectRatio: 1,
+    flexShrink: 0,
     alignItems: 'center',
     justifyContent: 'center',
   },
   donutCenter: {
-    ...StyleSheet.absoluteFill,
+    position: 'absolute',
+    width: '72%',
+    height: '72%',
+    top: '14%',
+    left: '14%',
     alignItems: 'center',
     justifyContent: 'center',
   },
   donutTotal: {
+    maxWidth: '100%',
+    textAlign: 'center',
     fontFamily: fonts.bodySemiBold,
-    fontSize: 16,
-    lineHeight: 22,
+    fontSize: 13,
+    lineHeight: 18,
     color: colors.deepNavy,
     fontVariant: ['tabular-nums'],
   },
