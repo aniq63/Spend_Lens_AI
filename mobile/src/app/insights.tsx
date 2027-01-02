@@ -36,6 +36,7 @@ import { analyticsApi } from '@/services/analytics';
 import { cacheKeys } from '@/services/cacheKeys';
 import {
   canGoToNextMonth,
+  formatCompactMoney,
   formatMoney,
   formatMonthShort,
   formatMonthYear,
@@ -62,6 +63,8 @@ export default function InsightsScreen() {
   const authenticated = status === 'authenticated';
   const { width } = useWindowDimensions();
   const fontScale = useAppFontScale();
+  const donutSize = Math.max(116, Math.min(DONUT_SIZE, Math.round(width * 0.36)));
+  const stackBreakdown = width < 340 || fontScale >= 1.3;
 
   const [selected, setSelected] = useState(() => getCurrentPeriod());
   const [pullRefreshing, setPullRefreshing] = useState(false);
@@ -345,11 +348,21 @@ export default function InsightsScreen() {
                   )} ${selected.year} for ${currency}.`}
                 />
               ) : (
-                <View style={styles.breakdownRow}>
-                  <View style={styles.donutWrap}>
+                <View
+                  style={[
+                    styles.breakdownRow,
+                    stackBreakdown && styles.breakdownRowStacked,
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.donutWrap,
+                      { width: donutSize, height: donutSize },
+                    ]}
+                  >
                     <Svg
-                      width={DONUT_SIZE}
-                      height={DONUT_SIZE}
+                      width={donutSize}
+                      height={donutSize}
                       viewBox={`0 0 ${DONUT_VIEW} ${DONUT_VIEW}`}
                       accessibilityLabel="Category spending donut chart"
                     >
@@ -380,19 +393,34 @@ export default function InsightsScreen() {
                       </G>
                     </Svg>
 
-                    <View pointerEvents="none" style={styles.donutCenter}>
-                      <Text style={styles.donutTotal} numberOfLines={1}>
-                        {formatMoney(
+                    <View
+                      pointerEvents="none"
+                      style={[
+                        styles.donutCenter,
+                        { paddingHorizontal: Math.round(donutSize * 0.16) },
+                      ]}
+                    >
+                      <Text
+                        style={styles.donutTotal}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.6}
+                      >
+                        {formatCompactMoney(
                           analytics.category_breakdown.total_spending,
-                          currency,
-                          { compactWhole: true }
+                          currency
                         )}
                       </Text>
                       <Text style={styles.donutCaption}>Total</Text>
                     </View>
                   </View>
 
-                  <View style={styles.legend}>
+                  <View
+                    style={[
+                      styles.legend,
+                      stackBreakdown && styles.legendStacked,
+                    ]}
+                  >
                     {donutSegments.map((segment) => (
                       <View key={segment.key} style={styles.legendRow}>
                         <View style={styles.legendNameWrap}>
@@ -409,7 +437,7 @@ export default function InsightsScreen() {
                             {segment.categoryName}
                           </Text>
                         </View>
-                        <Text style={styles.legendValue}>
+                        <Text style={styles.legendValue} numberOfLines={1}>
                           {Math.round(segment.percentage)}%
                         </Text>
                       </View>
@@ -714,20 +742,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 16,
   },
+  breakdownRowStacked: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 14,
+  },
   donutWrap: {
-    width: DONUT_SIZE,
-    height: DONUT_SIZE,
     aspectRatio: 1,
     flexShrink: 0,
+    alignSelf: 'center',
     alignItems: 'center',
     justifyContent: 'center',
   },
   donutCenter: {
-    position: 'absolute',
-    width: '72%',
-    height: '72%',
-    top: '14%',
-    left: '14%',
+    ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -735,7 +763,7 @@ const styles = StyleSheet.create({
     maxWidth: '100%',
     textAlign: 'center',
     fontFamily: fonts.bodySemiBold,
-    fontSize: 13,
+    fontSize: 14,
     lineHeight: 18,
     color: colors.deepNavy,
     fontVariant: ['tabular-nums'],
@@ -749,7 +777,13 @@ const styles = StyleSheet.create({
   },
   legend: {
     flex: 1,
-    gap: 6,
+    minWidth: 0,
+    gap: 8,
+  },
+  legendStacked: {
+    flex: 0,
+    alignSelf: 'stretch',
+    width: '100%',
   },
   legendRow: {
     flexDirection: 'row',
@@ -759,6 +793,7 @@ const styles = StyleSheet.create({
   },
   legendNameWrap: {
     flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
@@ -777,6 +812,7 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
   },
   legendValue: {
+    flexShrink: 0,
     fontFamily: fonts.bodySemiBold,
     fontSize: 12,
     lineHeight: 16,

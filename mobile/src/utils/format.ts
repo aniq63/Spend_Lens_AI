@@ -105,6 +105,35 @@ export function formatMoney(
   return `${sign}${symbol}${body}`;
 }
 
+export function formatCompactMoney(
+  value: Money | null | undefined,
+  currencyCode: string
+): string {
+  const amount = toNumber(value);
+  const abs = Math.abs(amount);
+  const symbol = getCurrencySymbol(currencyCode);
+  const sign = amount < 0 ? '-' : '';
+
+  if (abs >= 1_000_000) {
+    const scaled = abs / 1_000_000;
+    const text =
+      scaled >= 100 ? `${Math.round(scaled)}` : scaled.toFixed(1).replace(/\.0$/, '');
+    return `${sign}${symbol}${text}M`;
+  }
+
+  if (abs >= 100_000) {
+    const scaled = abs / 1_000;
+    const text =
+      scaled >= 100 ? `${Math.round(scaled)}` : scaled.toFixed(1).replace(/\.0$/, '');
+    return `${sign}${symbol}${text}K`;
+  }
+
+  return formatMoney(Math.round(amount), currencyCode, {
+    decimals: 0,
+    compactWhole: true,
+  });
+}
+
 export function formatNumber(
   value: Money | null | undefined,
   decimals = 2
